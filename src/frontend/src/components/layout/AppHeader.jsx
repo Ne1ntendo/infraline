@@ -1,12 +1,11 @@
-import { useCallback } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { getHeaderCounts } from '../../api/reports'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ROLE_LABELS, ROLES } from '../../constants/domain'
-import { useAsyncData } from '../../hooks/useAsyncData'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useHeaderCounts } from '../../hooks/useHeaderCounts'
 import { Avatar } from '../common/Avatar'
 import { Logo } from '../common/Logo'
 import styles from './AppHeader.module.css'
+import { NotificationBell } from './NotificationBell'
 
 // Header menu from the screen flows: each role sees its own links
 // (Wireframes-updated.pdf p.1–3).
@@ -34,18 +33,18 @@ function getNavItems(role, pendingReviews) {
 }
 
 export function AppHeader() {
-  const { user } = useCurrentUser()
-  const navigate = useNavigate()
+  const { user, logout } = useCurrentUser()
+  const counts = useHeaderCounts()
+  // The report screens belong to the forum, and the work order screen to the
+  // checklist; both belong to History when opened from there.
+  const { pathname, search, state } = useLocation()
+  const fromHistory = state?.backTo?.startsWith('/history')
+  let parentSection = null
+  if (pathname.startsWith('/reports/')) parentSection = fromHistory ? '/history' : '/forum'
+  else if (pathname.startsWith('/work-orders/')) parentSection = fromHistory ? '/history' : '/checklist'
   const isAdmin = user.role === ROLES.ADMINISTRATOR
 
-  const fetchCounts = useCallback(() => getHeaderCounts(user), [user])
-  const { data: counts } = useAsyncData(fetchCounts)
-
   const navItems = getNavItems(user.role, counts?.pendingReviews)
-  const unread = counts?.unreadNotifications ?? 0
-
-  // TODO: call the real logout once the login page/auth is merged.
-  const handleLogout = () => navigate('/login')
 
   return (
     <header className={styles.header}>
@@ -62,7 +61,9 @@ export function AppHeader() {
                 <NavLink
                   to={item.to}
                   className={({ isActive }) =>
-                    isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                    isActive || item.to === parentSection
+                      ? `${styles.navLink} ${styles.navLinkActive}`
+                      : styles.navLink
                   }
                 >
                   {item.label}
@@ -76,32 +77,27 @@ export function AppHeader() {
       <div className={styles.right}>
         {/* Administrators have no notification bell in the wireframes. */}
         {!isAdmin && (
-          <button
-            type="button"
-            className={styles.bell}
-            aria-label={`Notifications, ${unread} unread`}
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path
-                d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 3.5a2 2 0 0 0 4 0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-            </svg>
-            {unread > 0 && <span className={styles.badge}>{unread}</span>}
-          </button>
+          <NotificationBell
+            unreadNotifications={counts?.unreadNotifications ?? 0}
+            unreadMessages={counts?.unreadMessages ?? 0}
+          />
         )}
 
-        <span className={styles.user}>
+        <Link
+          to="/profile"
+          // "← Back" on the profile returns here, with the same filters and back link.
+          state={pathname === '/profile' ? state : { from: { to: pathname + search, state } }}
+          className={styles.user}
+          title="Your profile"
+          aria-current={pathname === '/profile' ? 'page' : undefined}
+        >
           <Avatar user={user} size={34} />
           <span>
             {user.fullName} · {ROLE_LABELS[user.role]}
           </span>
-        </span>
+        </Link>
 
-        <button type="button" className={styles.logout} onClick={handleLogout}>
+        <button type="button" className={styles.logout} onClick={logout}>
           Log out
         </button>
       </div>

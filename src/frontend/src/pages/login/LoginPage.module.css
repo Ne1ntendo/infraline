@@ -3,9 +3,16 @@
   flex-direction: column;
   gap: 12px;
   width: var(--auth-card-width);
-  padding: var(--auth-card-padding);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-bg);
+}
+
+.card h1 {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.card > p {
+  margin-bottom: 10px;
+  color: var(--color-muted);
 }
 
 .button {
@@ -15,6 +22,7 @@
   font-weight: 600;
   text-align: center;
   text-decoration: none;
+  border-radius: var(--radius);
 }
 
 /* Same look as "+ Create Report" on the forum. */
@@ -24,7 +32,7 @@
 }
 
 .primary:hover {
-  background: #1f1f1f;
+  background: var(--color-dark-hover);
 }
 
 .secondary {

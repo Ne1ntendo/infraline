@@ -1,133 +1,73 @@
-// Forum data access. Every function returns a Promise so the pages already
-// behave like they would with the real backend (loading / error states).
-// TODO: replace the mock bodies with request() from ./client.js once the
-// forum endpoints exist in the backend.
-import { CATEGORIES, REPORT_STATUS, ROLES, WORK_ORDER_STATUS } from '../constants/domain'
-import { MOCK_REPORTS } from '../mocks/reports'
-import { findUserById, MOCK_UNREAD_NOTIFICATIONS } from '../mocks/users'
-
-const MOCK_DELAY_MS = 250
-
-function delay(value) {
-  return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_DELAY_MS))
-}
-
-// The forum shows approved reports whose work order is still open.
-// Closed reports move to History (S05); pending/rejected/archived never show.
-function isOnForum(report) {
-  return (
-    report.status === REPORT_STATUS.APPROVED &&
-    (report.workOrderStatus === WORK_ORDER_STATUS.ASSIGNED ||
-      report.workOrderStatus === WORK_ORDER_STATUS.IN_PROGRESS)
-  )
-}
-
-function toForumItem(report) {
-  return {
-    id: report.id,
-    title: report.title,
-    description: report.description,
-    requester: findUserById(report.requesterId),
-    tags: report.tags,
-    location: report.location,
-    createdAt: report.createdAt,
-    isUpdated: report.isUpdated,
-    workOrderStatus: report.workOrderStatus,
-    technicians: report.technicianIds.map(findUserById).filter(Boolean),
-    photoCount: report.photoCount,
-  }
-}
-
-function matchesScope(report, scope, currentUser) {
-  if (scope === 'mine') return report.requesterId === currentUser?.id
-  if (scope === 'assigned') return report.technicianIds.includes(currentUser?.id)
-  return true
-}
-
-function matchesSearch(report, search) {
-  if (!search) return true
-  const needle = search.toLowerCase()
-  return (
-    report.title.toLowerCase().includes(needle) ||
-    report.description.toLowerCase().includes(needle)
-  )
-}
+// Forum and report data access. Shapes: src/BACKEND_NOTE.md §6.
+import { request, toQuery } from './client'
 
 /**
  * @param {object} query
  * @param {'all'|'mine'|'assigned'} query.scope
- * @param {string|null} query.category  one of CATEGORIES, or null for all
- * @param {'all'|'assigned'|'in_progress'} query.status
- * @param {string} query.campus  campus name, or 'all'
- * @param {string} query.search
- * @param {'newest'|'oldest'} query.sort
+ * @param {string} [query.category]  tag name
+ * @param {'assigned'|'in_progress'|'pending'|'rejected'|''} [query.status]
+ * @param {string} [query.campus]  campus location id
+ * @param {string} [query.search]
+ * @param {'newest'|'oldest'|'priority'} query.sort
  * @param {number} query.page  1-based
  * @param {number} query.pageSize
- * @param {object} currentUser
  * @returns {Promise<{items: object[], total: number, page: number, pageCount: number}>}
  */
-export function getForumReports(query, currentUser) {
-  const {
-    scope = 'all',
-    category = null,
-    status = 'all',
-    campus = 'all',
-    search = '',
-    sort = 'newest',
-    page = 1,
-    pageSize = 3,
-  } = query
-
-  const filtered = MOCK_REPORTS.filter(isOnForum)
-    .filter((report) => matchesScope(report, scope, currentUser))
-    .filter((report) => !category || report.tags.includes(category))
-    .filter((report) => status === 'all' || report.workOrderStatus === status)
-    .filter((report) => campus === 'all' || report.location.campus === campus)
-    .filter((report) => matchesSearch(report, search))
-    .sort((a, b) => {
-      const diff = new Date(b.createdAt) - new Date(a.createdAt)
-      return sort === 'oldest' ? -diff : diff
-    })
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const safePage = Math.min(Math.max(1, page), pageCount)
-  const start = (safePage - 1) * pageSize
-
-  return delay({
-    items: filtered.slice(start, start + pageSize).map(toForumItem),
-    total: filtered.length,
-    page: safePage,
-    pageCount,
-  })
+export function getForumReports(query) {
+  return request(`/forum/reports${toQuery(query)}`)
 }
 
-/** Counts shown next to the sidebar entries ([N] in the wireframe). */
-export function getForumSidebarCounts(currentUser) {
-  const forumReports = MOCK_REPORTS.filter(isOnForum)
-  const categories = Object.fromEntries(
-    CATEGORIES.map((name) => [name, forumReports.filter((r) => r.tags.includes(name)).length]),
-  )
-
-  return delay({
-    mine: forumReports.filter((r) => matchesScope(r, 'mine', currentUser)).length,
-    assigned: forumReports.filter((r) => matchesScope(r, 'assigned', currentUser)).length,
-    categories,
-  })
+/**
+ * Numbers next to the sidebar entries, for the current search and campus.
+ * `personalScope` is 'mine', 'assigned' or null (administrators).
+ */
+export async function getForumSidebarCounts({ search, campus }, personalScope) {
+  const count = (scope) => request(`/forum/counts${toQuery({ search, campus, scope })}`)
+  const [all, personal] = await Promise.all([count('all'), personalScope && count(personalScope)])
+  return { categories: all.byCategory, personal: personal?.total }
 }
 
-/** Options for the Location filter. */
-export function getForumLocationOptions() {
-  const campuses = [...new Set(MOCK_REPORTS.filter(isOnForum).map((r) => r.location.campus))]
-  return delay(campuses.sort())
+/** Badge numbers: { unreadNotifications, pendingReviews, unreadMessages }. */
+export function getHeaderCounts() {
+  return request('/header-counts')
 }
 
-/** Badge numbers in the header: unread notifications and pending reviews. */
-export function getHeaderCounts(currentUser) {
-  return delay({
-    unreadNotifications: MOCK_UNREAD_NOTIFICATIONS[currentUser?.id] ?? 0,
-    pendingReviews:
-      currentUser?.role === ROLES.ADMINISTRATOR
-        ? MOCK_REPORTS.filter((r) => r.status === REPORT_STATUS.PENDING).length
-        : 0,
-  })
+function toReportForm({ title, description, locationId, tagIds, files }) {
+  const form = new FormData()
+  form.append('title', title)
+  form.append('description', description)
+  form.append('locationId', locationId)
+  tagIds.forEach((id) => form.append('tagIds', id))
+  files.forEach((file) => form.append('files', file))
+  return form
+}
+
+/** Sends a new report for review (S02). `files` are File objects. */
+export function createReport(values) {
+  return request('/reports', { method: 'POST', body: toReportForm(values) })
+}
+
+/**
+ * Sends an edit for review (S04). Takes all fields, changed or not, plus the ids
+ * of the existing attachments to remove. Returns the updated report detail.
+ */
+export function submitReportEdit(id, values) {
+  const form = toReportForm(values)
+  values.removeAttachmentIds.forEach((fileId) => form.append('removeAttachmentIds', fileId))
+  return request(`/reports/${id}/revisions`, { method: 'POST', body: form })
+}
+
+/** Report detail. Throws a 404 ApiError when it is missing or hidden from the user. */
+export function getReport(id) {
+  return request(`/reports/${encodeURIComponent(id)}`)
+}
+
+/** Replaces all tags without a review. Returns the updated report detail. */
+export function setReportTags(id, tagIds) {
+  return request(`/reports/${id}/tags`, { method: 'PUT', body: { tagIds } })
+}
+
+/** Administrators only. Returns the updated report detail. */
+export function setReportPriority(id, priority) {
+  return request(`/reports/${id}/priority`, { method: 'PATCH', body: { priority } })
 }

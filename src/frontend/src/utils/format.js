@@ -37,3 +37,39 @@ export function initials(fullName = '') {
   const letters = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.[0]
   return (letters ?? '?').toUpperCase()
 }
+
+/** "850 KB", "2.4 MB" */
+export function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** dd/mm/yyyy */
+export function formatDate(isoDate) {
+  return formatDateTime(isoDate).split(' ')[0]
+}
+
+/** "Block › Room" for lists; uses the nearest known level when one is missing. */
+export function formatShortLocation({ campus, block, floor, room }) {
+  return block ? [block, room ?? floor].filter(Boolean).join(' › ') : campus
+}
+
+/** hh:mm */
+export function formatTime(isoDate) {
+  return formatDateTime(isoDate).split(' ')[1]
+}
+
+/** "Today", "Yesterday" or dd/mm/yyyy */
+export function formatDay(isoDate) {
+  const day = formatDate(isoDate)
+  const now = new Date()
+  if (day === formatDate(now)) return 'Today'
+  now.setDate(now.getDate() - 1)
+  return day === formatDate(now) ? 'Yesterday' : day
+}
+
+/** For lists: hh:mm today, "Yesterday", otherwise dd/mm/yyyy */
+export function formatShortTime(isoDate) {
+  const day = formatDay(isoDate)
+  return day === 'Today' ? formatTime(isoDate) : day
+}

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../components/common/Avatar'
-import { ImagePlaceholder } from '../../../components/common/ImagePlaceholder'
-import { WORK_ORDER_STATUS_LABELS } from '../../../constants/domain'
+import { Thumbnail } from '../../../components/common/Thumbnail'
+import { getStatusLabel, getStatusTone } from '../../../constants/domain'
 import { formatDateTime, formatLocation, timeAgo } from '../../../utils/format'
 import styles from './ReportCard.module.css'
 
@@ -28,7 +28,6 @@ function AssignedTechnicians({ technicians }) {
 
 // One report in the S01 feed. The whole card opens S03 Report detail.
 export function ReportCard({ report }) {
-  const statusLabel = WORK_ORDER_STATUS_LABELS[report.workOrderStatus]
   const title = report.isUpdated ? `[Updated] ${report.title}` : report.title
 
   return (
@@ -48,7 +47,9 @@ export function ReportCard({ report }) {
             </>
           )}
         </p>
-        <span className={styles.status}>{statusLabel}</span>
+        <span className={styles.status} data-tone={getStatusTone(report)}>
+          {getStatusLabel(report)}
+        </span>
       </header>
 
       <div className={styles.body}>
@@ -60,11 +61,7 @@ export function ReportCard({ report }) {
           </h2>
           <p className={styles.description}>{report.description}</p>
         </div>
-        {report.photoCount > 0 && (
-          <ImagePlaceholder
-            label={`${report.photoCount} photo${report.photoCount === 1 ? '' : 's'} attached`}
-          />
-        )}
+        <Thumbnail url={report.thumbnailUrl} label="Photo of the problem" />
       </div>
 
       <footer className={styles.bottom}>
