@@ -8,7 +8,7 @@ from apps.files.storage import InMemoryStorage
 from apps.files.models import Attachment
 from apps.notifications.models import Notification, NotificationType
 from apps.notifications.services import notify
-from apps.reports.factories import MEMORY, PASSWORD, PNG, make_report, upload
+from apps.reports.factories import MEMORY, PASSWORD, PNG, upload
 from apps.reports.models import Report
 from apps.workorders.models import CompletionRecord, WorkOrder
 

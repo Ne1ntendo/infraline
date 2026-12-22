@@ -230,7 +230,7 @@ class Suite:
 
     def attack_9(self, ctx):
         fails = []
-        r = self.call('PATCH', '/api/auth/me', 'A', json={
+        self.call('PATCH', '/api/auth/me', 'A', json={
             'role': 'ADMINISTRATOR', 'status': 'ACTIVE', 'is_staff': True,
             'is_superuser': True, 'username': 'root'})
         me = self.call('GET', '/api/auth/me', 'A').json()

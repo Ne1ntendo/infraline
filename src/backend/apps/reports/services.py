@@ -20,9 +20,6 @@ from .models import (
     ModerationAction, ModerationRecord, Priority, Report, ReportRevision,
     ReportStatus, ReportTag, RevisionStatus)
 
-from .exceptions import ReportNotEditable, ReportNotPending
-from .models import (
-    ModerationAction, ModerationRecord, Priority, Report, ReportStatus, ReportTag)
 
 
 def create_report(*, requester, title, description, location, tags=(), files=()):
